@@ -1,0 +1,8 @@
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+evaluation_output/
+*.log
+.env
+.DS_Store
