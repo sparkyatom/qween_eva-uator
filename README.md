@@ -1,231 +1,118 @@
 # Local LLM-Based Programming Assignment Evaluator
 
-A resumable evaluation pipeline for C programming assignments that combines **GCC syntax checking** with **Qwen2.5-Coder served locally through Ollama**. It produces structured, rubric-guided source-code assessments and JSON/CSV reports.
+A resumable C programming assignment evaluation pipeline combining **GCC syntax checking** with **Qwen2.5-Coder running locally through Ollama**. It assesses source code against assignment-specific rubrics and generates JSON and CSV reports.
 
-> **What this is:** an LLM-assisted source-code review workflow.
->
-> **What this is not:** a sandboxed, execution-based autograder. The current implementation invokes GCC with `-fsyntax-only`; it does not execute submissions or compare program output against test cases. Model-generated marks should be reviewed by an instructor.
+> **Important:** This is an LLM-assisted source-code review tool, not a runtime autograder. GCC runs with `-fsyntax-only`; submitted programs are not executed and output is not compared with test cases. Human review of model-generated marks is required.
 
-## Highlights
-
-- Uses a locally hosted Ollama model; the evaluator does not require a hosted LLM API.
-- Applies assignment-specific question descriptions and marking criteria for Assignments 5 and 6.
-- Runs GCC syntax validation before sending compilable source files to the LLM.
-- Requests structured JSON from Qwen and normalizes marks, verdicts, criteria, deductions, and explanations.
-- Uses source SHA-256 hashes to resume from previously completed, unchanged submissions.
-- Supports request retries, timeouts, a source-size limit, and periodic result persistence.
-- Writes detailed JSON and per-assignment/combined CSV reports.
-
-## Workflow
+## 1. How it works
 
 ```text
-C source submissions
-        |
-        v
-Discover files and infer assignment
-        |
-        v
-GCC syntax-only validation
-        |
-        +---- failure ----> record SYNTAX_ERROR (0/10 policy)
-        |
-        v
-Build assignment-specific rubric prompt
-        |
-        v
-Local Ollama API (Qwen2.5-Coder)
-        |
-        v
-Parse and normalize structured JSON
-        |
-        v
-Persist checkpoint + JSON/CSV reports
+C submissions -> discover Assignment 5/6 files -> GCC syntax check
+       -> assignment-specific rubric prompt -> Qwen2.5-Coder via Ollama
+       -> structured assessment -> checkpoint + JSON/CSV reports
 ```
 
-## Repository layout
+## 2. Repository structure
 
 ```text
-.
-├── src/
-│   └── evaluate_assignments.py
-├── examples/
-│   └── submissions/
-│       └── README.md
-├── docs/
-│   └── evaluation-summary.md
-├── run_evaluation.sh
+qween_eva-uator/
+├── src/evaluate_assignments.py
+├── examples/submissions/
+│   ├── Assignment_5/
+│   └── Assignment_6/
+├── docs/evaluation-summary.md
 ├── requirements.txt
-└── .gitignore
+├── run_evaluation.sh
+├── .gitignore
+└── README.md
 ```
 
-Real student submissions, student identifiers, question-paper files, and row-level evaluation exports are intentionally excluded from this public repository. Use only anonymized samples that you have permission to share.
+The included examples are synthetic. Do not add real student submissions, student identifiers, or private evaluation reports to this public repository.
 
-## Requirements
+## 3. Requirements
 
-- Linux (the recorded run was performed on a Linux GPU server)
-- Python 3.9 or newer
+- Linux (Ubuntu/Debian commands are shown below)
+- Python 3.9+
 - GCC
-- Ollama running locally
-- The selected Qwen2.5-Coder model already available in Ollama
+- Ollama
+- Qwen2.5-Coder model available in Ollama
 
-The evaluator uses Python's standard library only; no additional `pip install` is required for the core script.
+The evaluator uses Python's standard library only; no extra Python packages are required.
 
-Check the environment:
+Check your tools:
 
 ```bash
 python3 --version
 gcc --version
 ollama --version
-ollama list
-curl -s http://127.0.0.1:11434/api/tags
 ```
 
-Start Ollama if it is installed but not running:
-
-```bash
-ollama serve
-```
-
-Keep the Ollama API bound to localhost or another appropriately protected interface. Do not expose port `11434` to an untrusted network.
-
-## Input directory format
-
-The evaluator recursively discovers `.c` files. Organize inputs by assignment so the evaluator can infer which rubric to apply:
-
-```text
-submissions/
-├── Assignment_5/
-│   ├── sample_001.c
-│   └── sample_002.c
-└── Assignment_6/
-    ├── sample_003.c
-    └── sample_004.c
-```
-
-The original workflow also recognizes assignment indicators in filenames and parent-directory names. Avoid putting real student identifiers in filenames in shared/public examples.
-
-## Run an evaluation
-
-From the repository root:
-
-```bash
-python3 src/evaluate_assignments.py \
-  --input-dir /path/to/submissions \
-  --output-dir ./evaluation_output \
-  --model qwen2.5-coder:7b \
-  --ollama-url http://127.0.0.1:11434
-```
-
-Or use the launcher:
-
-```bash
-INPUT_DIR=/path/to/submissions \
-OUTPUT_DIR=./evaluation_output \
-OLLAMA_MODEL=qwen2.5-coder:7b \
-bash run_evaluation.sh
-```
-
-See all command-line options:
-
-```bash
-python3 src/evaluate_assignments.py --help
-```
-
-Options include `--model`, `--ollama-url`, `--gcc`, `--gcc-timeout`, `--llm-timeout`, `--retries`, `--max-source-mb`, `--num-ctx`, and `--fresh`.
-
-## Output files
-
-The output directory contains:
-
-```text
-evaluation_output/
-├── evaluation_results.json
-├── assignment_5_results.csv
-├── assignment_6_results.csv
-└── all_assignments_results.csv
-```
-
-The JSON stores run metadata and detailed records. CSV files support filtering and spreadsheet review. Treat these outputs as potentially sensitive: they may contain identifiers, source paths, code-review explanations, and compiler diagnostics. Do not publish raw exports without authorization and anonymization.
-
-### Recorded statuses
-
-- `EVALUATED`: GCC passed and the model returned an assessment.
-- `SYNTAX_ERROR`: GCC syntax-only validation failed; the configured policy assigns 0/10.
-- `EVALUATION_ERROR`: an infrastructure, model, or processing failure occurred; this is **not a student mark**.
-- `SKIPPED_UNKNOWN_ASSIGNMENT`: the evaluator could not infer the assignment.
-
-## Marking policy and limitations
-
-The implementation configures each assignment as a 10-mark assessment. GCC syntax failures receive 0/10. For compilable submissions, Qwen is prompted to award full marks when the required functionality is met and deduct only for concrete functional or required-feature defects. Style, variable names, formatting, comments, time complexity, memory efficiency, and algorithmic optimality are not intended to affect marks.
-
-This policy is implemented through prompts and program logic; it is not a guarantee that the model's judgment is correct. GCC `-fsyntax-only` does not establish runtime correctness. Human review is necessary for borderline assessments, and evaluation failures must remain separate from marks.
-
-## Recorded experiment
-
-An anonymized aggregate summary of the supplied run is available in [`docs/evaluation-summary.md`](docs/evaluation-summary.md). The run record reports 898 C files processed, with 810 LLM assessments, 86 syntax-check failures, and 2 evaluation errors. These are workflow counts, **not accuracy metrics**.
-
-## Responsible use
-
-- Obtain authorization before processing or sharing student work.
-- Keep student identifiers, original submissions, and detailed raw results private unless disclosure is explicitly permitted.
-- Do not execute untrusted submissions on a shared host. If runtime testing is added, use an isolated sandbox with CPU, memory, filesystem, and time limits.
-- Review LLM-generated marks before using them for consequential grading.
-
-## License
-
-No license is included. Add one only after confirming that you have the right to license the code and all included materials.
-
-## Set up on your own computer
-
-The evaluator can run on a Linux computer with Python, GCC and Ollama. The LLM runs locally through Ollama; no hosted LLM API key is required.
-
-### 1. Install the prerequisites
-
-Check that Python 3.9 or newer and GCC are available:
-
-```bash
-python3 --version
-gcc --version
-```
-
-On Ubuntu/Debian, install Python and GCC if needed:
+On Ubuntu/Debian, install Python, GCC and Git if needed:
 
 ```bash
 sudo apt update
-sudo apt install -y python3 gcc
+sudo apt install -y python3 gcc git
 ```
 
-Install Ollama using the instructions for your operating system at [ollama.com/download](https://ollama.com/download). Then download the model used by the examples:
+Install Ollama using https://ollama.com/download, then download the model:
 
 ```bash
 ollama pull qwen2.5-coder:7b
+ollama list
 ```
 
-### 2. Clone this repository
+The 7B model needs sufficient system RAM/VRAM. If your machine cannot run it, use a smaller compatible model and pass its exact installed tag with `--model`.
+
+## 4. Run on your own PC or laptop
+
+### Step 1 — Clone the repository
 
 ```bash
+mkdir -p ~/projects
+cd ~/projects
 git clone https://github.com/sparkyatom/qween_eva-uator.git
 cd qween_eva-uator
 ```
 
-### 3. Start and verify Ollama
+If you already cloned it:
 
-In a separate terminal, start the Ollama server if it is not already running:
+```bash
+cd ~/projects/qween_eva-uator
+git pull origin main
+```
+
+### Step 2 — Start Ollama
+
+In a terminal:
 
 ```bash
 ollama serve
 ```
 
-Check that the model is installed and the local API responds:
+If Ollama is already running as a service, do not start a second server. In another terminal, check the API:
 
 ```bash
 ollama list
 curl http://127.0.0.1:11434/api/tags
 ```
 
-Keep the Ollama API on localhost or protect it with appropriate network controls. Do not expose it publicly.
+### Step 3 — Prepare your C submissions
 
-### 4. Run the included examples
+The evaluator recursively searches for `.c` files. Use assignment-specific folders:
+
+```text
+my_submissions/
+├── Assignment_5/
+│   ├── student_001.c
+│   └── student_002.c
+└── Assignment_6/
+    ├── student_003.c
+    └── student_004.c
+```
+
+You can first test the setup with the synthetic examples in `examples/submissions/`.
+
+### Step 4 — Run evaluation
 
 From the repository root:
 
@@ -237,55 +124,221 @@ python3 src/evaluate_assignments.py \
   --ollama-url http://127.0.0.1:11434
 ```
 
-The first run may take time because each compilable source file is sent to the local model. The output folder will contain `evaluation_results.json` and CSV reports for each assignment and all assignments.
-
-### 5. Evaluate your own submissions
-
-Create a folder with assignment-specific subdirectories:
-
-```text
-my_submissions/
-├── Assignment_5/
-│   ├── submission_001.c
-│   └── submission_002.c
-└── Assignment_6/
-    ├── submission_003.c
-    └── submission_004.c
-```
-
-Then run:
+To evaluate your own submissions, change the input path:
 
 ```bash
 python3 src/evaluate_assignments.py \
-  --input-dir ./my_submissions \
-  --output-dir ./my_evaluation_results \
+  --input-dir /absolute/path/to/my_submissions \
+  --output-dir ./evaluation_output \
   --model qwen2.5-coder:7b \
   --ollama-url http://127.0.0.1:11434
 ```
 
-You can also use the launcher by setting environment variables:
+### Step 5 — View the output
+
+The output directory contains:
+
+```text
+evaluation_output/
+├── evaluation_results.json
+├── assignment_5_results.csv
+├── assignment_6_results.csv
+└── all_assignments_results.csv
+```
+
+Open the CSV files in Excel or LibreOffice Calc. The JSON file contains detailed records and run metadata.
+
+## 5. Run on a remote Linux GPU server
+
+### Option A — Run both the evaluator and Ollama on the GPU server (recommended)
+
+**1. Connect from your PC:**
 
 ```bash
-INPUT_DIR=./my_submissions \
-OUTPUT_DIR=./my_evaluation_results \
+ssh YOUR_USERNAME@YOUR_GPU_SERVER
+```
+
+Replace the placeholders with your actual SSH username and server hostname/IP.
+
+**2. Check server prerequisites:**
+
+```bash
+python3 --version
+gcc --version
+ollama --version
+```
+
+If Python or GCC is missing, use the server's approved installation method or ask the administrator. You may not have sudo access on a shared server.
+
+**3. Clone the repository on the server:**
+
+```bash
+mkdir -p ~/projects
+cd ~/projects
+git clone https://github.com/sparkyatom/qween_eva-uator.git
+cd qween_eva-uator
+```
+
+**4. Make sure the model is available:**
+
+```bash
+ollama pull qwen2.5-coder:7b
+ollama list
+```
+
+Start Ollama if it is not already running:
+
+```bash
+ollama serve
+```
+
+In another server terminal, check:
+
+```bash
+curl http://127.0.0.1:11434/api/tags
+```
+
+**5. Copy your submission folder from your PC to the server.**
+
+Run this on your **PC** (not inside the SSH session):
+
+```bash
+scp -r /path/to/my_submissions YOUR_USERNAME@YOUR_GPU_SERVER:~/my_submissions
+```
+
+For example:
+
+```bash
+scp -r ~/projects/my_submissions YOUR_USERNAME@YOUR_GPU_SERVER:~/my_submissions
+```
+
+**6. Run evaluation on the server:**
+
+```bash
+cd ~/projects/qween_eva-uator
+
+python3 src/evaluate_assignments.py \
+  --input-dir ~/my_submissions \
+  --output-dir ~/evaluation_output \
+  --model qwen2.5-coder:7b \
+  --ollama-url http://127.0.0.1:11434
+```
+
+**7. Copy reports back to your PC.**
+
+Run this on your **PC**:
+
+```bash
+scp -r YOUR_USERNAME@YOUR_GPU_SERVER:~/evaluation_output ~/projects/
+```
+
+### Option B — Run the evaluator on your PC, but use Ollama on the GPU server
+
+Use this if your C files are on your PC and you want the GPU server to host the model. GCC must be installed on your PC because the evaluator runs there.
+
+First, make sure Ollama is running on the GPU server and its API is bound to the server's localhost interface. Then, from a terminal on your **PC**, create an SSH tunnel:
+
+```bash
+ssh -L 11434:127.0.0.1:11434 YOUR_USERNAME@YOUR_GPU_SERVER
+```
+
+Keep that SSH session open. In another PC terminal, check the tunnel:
+
+```bash
+curl http://127.0.0.1:11434/api/tags
+```
+
+Now run the evaluator on your PC:
+
+```bash
+cd ~/projects/qween_eva-uator
+
+python3 src/evaluate_assignments.py \
+  --input-dir /path/to/my_submissions \
+  --output-dir ./evaluation_output \
+  --model qwen2.5-coder:7b \
+  --ollama-url http://127.0.0.1:11434
+```
+
+**Security:** Do not expose Ollama port 11434 directly to the public internet. Use localhost or a protected SSH tunnel.
+
+## 6. Use the launcher script
+
+The repository includes `run_evaluation.sh`. Set the environment variables:
+
+```bash
+INPUT_DIR=./examples/submissions \
+OUTPUT_DIR=./example_evaluation_output \
 OLLAMA_MODEL=qwen2.5-coder:7b \
 bash run_evaluation.sh
 ```
 
-For all available options, run:
+For a custom Ollama URL:
+
+```bash
+INPUT_DIR=/path/to/my_submissions \
+OUTPUT_DIR=./evaluation_output \
+OLLAMA_MODEL=qwen2.5-coder:7b \
+OLLAMA_HOST=http://127.0.0.1:11434 \
+bash run_evaluation.sh
+```
+
+## 7. Command-line options
+
+See all options:
 
 ```bash
 python3 src/evaluate_assignments.py --help
 ```
 
-### Troubleshooting
+| Option | Description |
+|---|---|
+| `--input-dir` | Submission directory (required). |
+| `--output-dir` | Output directory for reports. |
+| `--model` | Installed Ollama model tag. |
+| `--ollama-url` | Ollama API base URL. |
+| `--gcc` | GCC executable name or path. |
+| `--gcc-timeout` | Maximum seconds per syntax check. |
+| `--llm-timeout` | Maximum seconds per LLM request. |
+| `--retries` | Retries after an Ollama request failure. |
+| `--max-source-mb` | Maximum accepted C source size in MB. |
+| `--num-ctx` | Context-window setting sent to Ollama. |
+| `--fresh` | Ignore existing checkpoint and start again. |
 
-- **Connection refused:** Start Ollama with `ollama serve` and check that the URL is correct.
-- **Model not found:** Run `ollama pull qwen2.5-coder:7b` and confirm it appears in `ollama list`.
-- **GCC not found:** Install GCC and confirm `gcc --version` works.
-- **No C files found:** Confirm that the input directory contains `.c` files in the assignment subdirectories.
-- **Unknown assignment:** Use directory names such as `Assignment_5` and `Assignment_6`, or supported filenames such as `asn5_student.c` and `asn6_student.c`.
+Completed records are checkpointed in `evaluation_results.json`. Re-running the same command can reuse completed records when a source file's hash has not changed. Use `--fresh` to ignore the previous checkpoint.
 
-### Important limitations
+## 8. Troubleshooting
 
-The evaluator runs GCC with `-fsyntax-only`; it does not execute submitted programs or compare runtime output against test cases. The LLM performs source-based assessment, so its marks and explanations require human review. Do not process or publish student submissions unless you have authorization, and do not commit private student data or raw evaluation exports.
+- **Connection refused:** Start Ollama and check `curl http://127.0.0.1:11434/api/tags`. If using a GPU server through an SSH tunnel, make sure the tunnel is still open.
+- **Model not found:** Run `ollama list`; pull the model or pass the exact installed model tag.
+- **GCC not found:** Install GCC on the machine running the evaluator.
+- **No C files found:** Check that the input directory exists and contains `.c` files.
+- **Unknown assignment:** Use directory names containing `Assignment_5` or `Assignment_6`, or filenames such as `asn5_student.c` and `asn6_student.c`.
+- **Evaluation error:** Check Ollama connectivity, model availability and available memory. Re-running the command retries failed records.
+
+## 9. Rubrics and limitations
+
+The current evaluator includes two assignment rubrics:
+
+- **Assignment 5:** Recursive island detection in a 2-D grid, including all eight neighbours and island-ID output.
+- **Assignment 6:** Histogram of student marks using `K = M/B + 1` and bin index `marks[i]/B`.
+
+The configured policy assigns 0/10 to GCC syntax-check failures. For compilable submissions, Qwen assesses source code against the relevant rubric. Correct but non-optimal implementations are intended to receive full marks; style and formatting are not grading criteria.
+
+GCC syntax-only checking does not prove runtime correctness. The LLM can make mistakes, so review marks and explanations before using them for consequential grading. An `EVALUATION_ERROR` is a processing failure, not a student score.
+
+## 10. Privacy and responsible use
+
+- Obtain permission before processing student submissions.
+- Keep student names, roll numbers, source files and detailed reports private.
+- Do not commit real student work or raw evaluation exports to this public repository.
+- Do not execute untrusted C programs on a shared server. This evaluator does not execute them.
+- Keep the Ollama API private; do not expose it to untrusted networks.
+
+## 11. Recorded evaluation summary
+
+An anonymized aggregate summary is available in [`docs/evaluation-summary.md`](docs/evaluation-summary.md). The counts describe the recorded workflow; they are not model-accuracy measurements.
+
+## License
+
+No license is currently included. Add one only after confirming that you have the right to license the code and all included materials.
