@@ -174,3 +174,118 @@ An anonymized aggregate summary of the supplied run is available in [`docs/evalu
 ## License
 
 No license is included. Add one only after confirming that you have the right to license the code and all included materials.
+
+## Set up on your own computer
+
+The evaluator can run on a Linux computer with Python, GCC and Ollama. The LLM runs locally through Ollama; no hosted LLM API key is required.
+
+### 1. Install the prerequisites
+
+Check that Python 3.9 or newer and GCC are available:
+
+```bash
+python3 --version
+gcc --version
+```
+
+On Ubuntu/Debian, install Python and GCC if needed:
+
+```bash
+sudo apt update
+sudo apt install -y python3 gcc
+```
+
+Install Ollama using the instructions for your operating system at [ollama.com/download](https://ollama.com/download). Then download the model used by the examples:
+
+```bash
+ollama pull qwen2.5-coder:7b
+```
+
+### 2. Clone this repository
+
+```bash
+git clone https://github.com/sparkyatom/qween_eva-uator.git
+cd qween_eva-uator
+```
+
+### 3. Start and verify Ollama
+
+In a separate terminal, start the Ollama server if it is not already running:
+
+```bash
+ollama serve
+```
+
+Check that the model is installed and the local API responds:
+
+```bash
+ollama list
+curl http://127.0.0.1:11434/api/tags
+```
+
+Keep the Ollama API on localhost or protect it with appropriate network controls. Do not expose it publicly.
+
+### 4. Run the included examples
+
+From the repository root:
+
+```bash
+python3 src/evaluate_assignments.py \
+  --input-dir ./examples/submissions \
+  --output-dir ./example_evaluation_output \
+  --model qwen2.5-coder:7b \
+  --ollama-url http://127.0.0.1:11434
+```
+
+The first run may take time because each compilable source file is sent to the local model. The output folder will contain `evaluation_results.json` and CSV reports for each assignment and all assignments.
+
+### 5. Evaluate your own submissions
+
+Create a folder with assignment-specific subdirectories:
+
+```text
+my_submissions/
+├── Assignment_5/
+│   ├── submission_001.c
+│   └── submission_002.c
+└── Assignment_6/
+    ├── submission_003.c
+    └── submission_004.c
+```
+
+Then run:
+
+```bash
+python3 src/evaluate_assignments.py \
+  --input-dir ./my_submissions \
+  --output-dir ./my_evaluation_results \
+  --model qwen2.5-coder:7b \
+  --ollama-url http://127.0.0.1:11434
+```
+
+You can also use the launcher by setting environment variables:
+
+```bash
+INPUT_DIR=./my_submissions \
+OUTPUT_DIR=./my_evaluation_results \
+OLLAMA_MODEL=qwen2.5-coder:7b \
+bash run_evaluation.sh
+```
+
+For all available options, run:
+
+```bash
+python3 src/evaluate_assignments.py --help
+```
+
+### Troubleshooting
+
+- **Connection refused:** Start Ollama with `ollama serve` and check that the URL is correct.
+- **Model not found:** Run `ollama pull qwen2.5-coder:7b` and confirm it appears in `ollama list`.
+- **GCC not found:** Install GCC and confirm `gcc --version` works.
+- **No C files found:** Confirm that the input directory contains `.c` files in the assignment subdirectories.
+- **Unknown assignment:** Use directory names such as `Assignment_5` and `Assignment_6`, or supported filenames such as `asn5_student.c` and `asn6_student.c`.
+
+### Important limitations
+
+The evaluator runs GCC with `-fsyntax-only`; it does not execute submitted programs or compare runtime output against test cases. The LLM performs source-based assessment, so its marks and explanations require human review. Do not process or publish student submissions unless you have authorization, and do not commit private student data or raw evaluation exports.
