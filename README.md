@@ -12,6 +12,44 @@ C submissions -> discover Assignment 5/6 files -> GCC syntax check
        -> structured assessment -> checkpoint + JSON/CSV reports
 ```
 
+## Project flow diagram
+
+The diagram below shows the complete evaluation pipeline, from C submissions to the final reports.
+
+```mermaid
+flowchart TD
+    A["C source submissions"] --> B["Discover .c files"]
+    B --> C["Identify assignment and submission"]
+    C --> D{"Assignment 5 or 6?"}
+    D -- "No" --> U["SKIPPED_UNKNOWN_ASSIGNMENT"]
+    D -- "Yes" --> E["Check source size"]
+    E --> F["GCC syntax-only validation"]
+    F --> G{"Syntax check passed?"}
+    G -- "No" --> H["Record SYNTAX_ERROR<br/>Configured score: 0/10"]
+    G -- "Yes" --> I["Load assignment-specific question and rubric"]
+    I --> J["Build evaluation prompt with C source"]
+    J --> K["Ollama local API"]
+    K --> L["Qwen2.5-Coder model"]
+    L --> M["Receive structured JSON"]
+    M --> N["Normalize score, verdict and explanation"]
+    N --> O["Record EVALUATED result"]
+    K -. "Request/model failure" .-> P["EVALUATION_ERROR<br/>Not a student score"]
+    U --> Q["Persist checkpoint"]
+    H --> Q
+    O --> Q
+    P --> Q
+    Q --> R["evaluation_results.json"]
+    Q --> S["Assignment 5 CSV"]
+    Q --> T["Assignment 6 CSV"]
+    Q --> V["Combined CSV"]
+    R --> W["Human review of marks and explanations"]
+    S --> W
+    T --> W
+    V --> W
+```
+
+**Execution boundary:** GCC checks syntax only. The evaluator does not run the submitted C programs. Qwen assesses source code against the relevant rubric, and the generated assessment should be reviewed by a human.
+
 ## 2. Repository structure
 
 ```text
