@@ -14,41 +14,48 @@ C submissions -> discover Assignment 5/6 files -> GCC syntax check
 
 ## Project flow diagram
 
-The diagram below shows the complete evaluation pipeline, from C submissions to the final reports.
+The flowchart below shows how a submission moves through the evaluator. Labels are kept short so the boxes remain readable when GitHub renders the diagram.
 
 ```mermaid
 flowchart TD
-    A["C source submissions"] --> B["Discover .c files"]
-    B --> C["Identify assignment and submission"]
-    C --> D{"Assignment 5 or 6?"}
-    D -- "No" --> U["SKIPPED_UNKNOWN_ASSIGNMENT"]
+    A["C source files"] --> B["Find source files"]
+    B --> C["Identify assignment"]
+    C --> D{"Assignment 5<br/>or 6?"}
+
+    D -- "No" --> U["Unknown assignment<br/>Skip file"]
     D -- "Yes" --> E["Check source size"]
-    E --> F["GCC syntax-only validation"]
-    F --> G{"Syntax check passed?"}
-    G -- "No" --> H["Record SYNTAX_ERROR<br/>Configured score: 0/10"]
-    G -- "Yes" --> I["Load assignment-specific question and rubric"]
-    I --> J["Build evaluation prompt with C source"]
+    E --> F["GCC syntax check"]
+
+    F --> G{"Syntax valid?"}
+    G -- "No" --> H["Syntax error<br/>Record 0/10"]
+    G -- "Yes" --> I["Load assignment rubric"]
+
+    I --> J["Build evaluation prompt"]
     J --> K["Ollama local API"]
-    K --> L["Qwen2.5-Coder model"]
-    L --> M["Receive structured JSON"]
-    M --> N["Normalize score, verdict and explanation"]
-    N --> O["Record EVALUATED result"]
-    K -. "Request/model failure" .-> P["EVALUATION_ERROR<br/>Not a student score"]
-    U --> Q["Persist checkpoint"]
+    K --> L["Qwen2.5-Coder"]
+    L --> M["Receive JSON assessment"]
+    M --> N["Normalize score and verdict"]
+    N --> O["Save evaluated result"]
+
+    K -. "Request failure" .-> P["Evaluation error<br/>Not a student score"]
+
+    U --> Q["Save checkpoint"]
     H --> Q
     O --> Q
     P --> Q
-    Q --> R["evaluation_results.json"]
+
+    Q --> R["JSON report"]
     Q --> S["Assignment 5 CSV"]
     Q --> T["Assignment 6 CSV"]
     Q --> V["Combined CSV"]
-    R --> W["Human review of marks and explanations"]
+
+    R --> W["Human review"]
     S --> W
     T --> W
     V --> W
 ```
 
-**Execution boundary:** GCC checks syntax only. The evaluator does not run the submitted C programs. Qwen assesses source code against the relevant rubric, and the generated assessment should be reviewed by a human.
+**Execution boundary:** GCC checks syntax only. The evaluator does not execute submitted C programs. Qwen assesses source code against the relevant rubric, and a human should review the generated marks and explanations.
 
 ## 2. Repository structure
 
