@@ -78,7 +78,7 @@ def ask_ollama(url, model, prompt, timeout, retries, num_ctx):
     raise RuntimeError(last)
 
 def normalize(raw):
-    try: score=max(0,min(10,int(round(float(raw.get('score',0)))))
+    try: score=max(0,min(10,int(round(float(raw.get('score',0))))))
     except (TypeError,ValueError): score=0
     verdict='CORRECT' if score==10 else ('INCORRECT' if score==0 else 'PARTIALLY_CORRECT')
     return {'score':score,'verdict':verdict,'criteria':raw.get('criteria',[]) if isinstance(raw.get('criteria',[]),list) else [],'deductions':raw.get('deductions',[]) if isinstance(raw.get('deductions',[]),list) else [],'explanation':str(raw.get('explanation','No explanation returned.'))}
